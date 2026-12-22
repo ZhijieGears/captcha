@@ -199,17 +199,19 @@ impl Puzzles {
         let (sheet, signature, found) = read(&sent).ok_or(Unsolved::Damaged)?;
         verify(&self.seal(purpose), sheet.text().as_bytes(), &signature)
             .map_err(|_| Unsolved::Forged)?;
-        if now.as_second() > sheet.until {
+        let time = |second| Timestamp::from_second(second).map_err(|_| Unsolved::Damaged);
+        let (made, until) = (time(sheet.made)?, time(sheet.until)?);
+        // To the fraction of a second: from then on nobody need remember the number.
+        if now > until {
             return Err(Unsolved::Old);
         }
         let mut message = b"key\0".to_vec();
         message.extend_from_slice(&found);
         verify(&self.secret, &message, &sheet.key).map_err(|_| Unsolved::Wrong)?;
-        let time = |second| Timestamp::from_second(second).map_err(|_| Unsolved::Damaged);
         Ok(Solved {
             id: hex(&sheet.nonce),
-            made: time(sheet.made)?,
-            until: time(sheet.until)?,
+            made,
+            until,
         })
     }
 

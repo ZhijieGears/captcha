@@ -1,6 +1,6 @@
 //! Requests put together, and answers taken apart.
 
-use std::net::IpAddr;
+use std::net::{IpAddr, Ipv6Addr};
 
 use http::{HeaderValue, Method, Request, Response, StatusCode};
 use jiff::Timestamp;
@@ -99,7 +99,7 @@ pub(crate) fn check(ask: &Ask, can: &Can) -> Result<(), Error> {
     if !can.hosts && !ask.hosts.is_empty() {
         return Err(Error::NotOffered("hosts"));
     }
-    if ask.hosts.iter().any(|h| h.is_empty() || h.contains('/')) {
+    if !ask.hosts.iter().all(|h| is_host(h)) {
         return Err(Error::BadField("hosts"));
     }
     if !(0.0..=1.0).contains(&ask.least) {
@@ -115,6 +115,19 @@ pub(crate) fn check(ask: &Ask, can: &Can) -> Result<(), Error> {
         return Err(Error::BadField("agent"));
     }
     Ok(())
+}
+
+/// A host as a service names it: without a port, a dot at the end or a star. Anything else would never be the same, and nobody would pass.
+fn is_host(text: &str) -> bool {
+    if let Some(inner) = text.strip_prefix('[') {
+        let inner = inner.strip_suffix(']').unwrap_or("");
+        return inner.parse::<Ipv6Addr>().is_ok();
+    }
+    let part = |part: &str| {
+        let letter = |b: u8| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_');
+        !part.is_empty() && part.bytes().all(letter)
+    };
+    text.split('.').all(part)
 }
 
 /// A token in one piece.
@@ -145,6 +158,12 @@ pub(crate) fn down(answer: &Response<Vec<u8>>) -> bool {
     answer.status().is_server_error() || answer.status() == StatusCode::TOO_MANY_REQUESTS
 }
 
+/// A refusal which gives no reason: of a service in trouble it is none.
+pub(crate) fn bare(answer: &Response<Vec<u8>>, codes: &[String]) -> Option<Answer> {
+    let silent = codes.is_empty() && down(answer);
+    silent.then(|| unknown(answer.status().as_str(), ""))
+}
+
 pub(crate) fn unknown(code: &str, text: &str) -> Answer {
     Answer::Unknown(said(code, text))
 }
@@ -160,7 +179,7 @@ pub(crate) fn said(code: &str, text: &str) -> Said {
 /// What it passed is for what we asked about.
 pub(crate) fn passed(ask: &Ask, passed: Passed) -> Answer {
     let elsewhere = |code, what: &str| Answer::Failed(Why::Elsewhere, said(code, what));
-    if !ask.action.is_empty() && !ask.action.eq_ignore_ascii_case(&passed.action) {
+    if !ask.action.is_empty() && ask.action != passed.action {
         return elsewhere("action", &passed.action);
     }
     if !ask.hosts.is_empty()

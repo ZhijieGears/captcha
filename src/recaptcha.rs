@@ -94,15 +94,23 @@ impl Provider for Recaptcha {
         }
         let token = |name: &str| text(&value, &format!("tokenProperties/{name}"));
         match find(&value, "tokenProperties/valid") {
+            // The token is real, but what they solved was wrong or looked suspicious.
+            Some(Value::Bool(true)) if text(&value, "riskAnalysis/challenge") == "FAILED" => {
+                Answer::Failed(Why::Robot, said("challenge", "FAILED"))
+            }
             Some(Value::Bool(true)) => passed(
                 ask,
                 Passed {
                     // What is 0 may be left out.
                     score: find(&value, "riskAnalysis").map(|risk| {
                         let score = find(risk, "score").and_then(Value::as_f64);
-                        score.unwrap_or(0.0).clamp(0.0, 1.0)
+                        // 0.9 comes as 0.8999999761581421.
+                        (score.unwrap_or(0.0).clamp(0.0, 1.0) * 10_000.0).round() / 10_000.0
                     }),
-                    action: token("action"),
+                    // It does not tell capitals from small letters.
+                    action: Some(token("action"))
+                        .filter(|a| !a.eq_ignore_ascii_case(&ask.action))
+                        .unwrap_or_else(|| ask.action.clone()),
                     host: token("hostname"),
                     at: time(&value, "tokenProperties/createTime"),
                     notes: texts(&value, "riskAnalysis/reasons"),

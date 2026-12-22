@@ -688,3 +688,144 @@ fn the_same_for_all() {
     }
     assert_eq!(Why::Robot.code(), "robot");
 }
+
+/// What Cloudflare and hCaptcha really answered to their keys for tests.
+#[test]
+fn real_answers_to_test_keys() {
+    let ask = Ask {
+        hosts: vec!["example.com".into()],
+        ..token("XXXX.DUMMY.TOKEN.XXXX")
+    };
+    let real = r#"{"challenge_ts":"2026-12-22T14:46:33.747Z","error-codes":[],"hostname":"example.com","metadata":{"result_with_testing_key":true},"success":true}"#;
+    // Whoever left the key of the tests in can see it.
+    assert_eq!(
+        passed(turnstile().said(&ask, &answer(200, real))).notes,
+        ["result_with_testing_key"]
+    );
+    let sure = Ask {
+        least: 0.5,
+        ..token("20000000-aaaa-bbbb-cccc-000000000002")
+    };
+    let real = r#"{"success":true,"hostname":"dummy-key-pass","sitekey":"20000000-ffff-ffff-ffff-000000000002","challenge_ts":"2026-12-22T14:48:38.633Z","score":0,"score_reason":["safe"]}"#;
+    assert_eq!(
+        passed(hcaptcha().said(&sure, &answer(200, real))).score,
+        Some(1.0)
+    );
+    let robot = real
+        .replace("\"score\":0", "\"score\":1")
+        .replace("safe", "bot");
+    assert_eq!(
+        not(hcaptcha().said(&sure, &answer(200, &robot))),
+        "robot score"
+    );
+}
+
+#[test]
+fn whose_fault() {
+    let geetest = |code: &str| {
+        not(geetest().said(&token("a"), &answer(200, &format!(r#"{{"status":"error","code":"{code}","msg":"m","desc":{{"type":"defined error"}}}}"#))))
+    };
+    // The id is ours: nobody passes until we have put it right.
+    for code in ["-50101", "-50102", "-50103", "-50104", "-50105"] {
+        assert_eq!(geetest(code), format!("broken {code}"));
+    }
+    for (code, what) in [
+        ("-50003", "used"),
+        ("-50301", "old"),
+        ("-50305", "old"),
+        ("-50308", "used"),
+        ("-50304", "damaged"),
+        ("-50000", "damaged"),
+    ] {
+        assert_eq!(geetest(code), format!("{what} {code}"));
+    }
+    // A refusal without a reason while the service is in trouble is none.
+    for status in [429, 503] {
+        for body in [
+            r#"{"success":false}"#,
+            r#"{"success":false,"error-codes":[]}"#,
+        ] {
+            assert_eq!(
+                not(turnstile().said(&token("a"), &answer(status, body))),
+                format!("unknown {status}")
+            );
+            assert_eq!(
+                not(hcaptcha().said(&token("a"), &answer(status, body))),
+                format!("unknown {status}")
+            );
+        }
+    }
+    let internal = r#"{"Code":"InternalError","Message":"m","RequestId":"r"}"#;
+    assert_eq!(
+        not(aliyun().said(&token("a"), &answer(200, internal))),
+        "unknown InternalError"
+    );
+    let new = r#"{"success":false,"error":{"error_code":"response_new","detail":"d"}}"#;
+    assert_eq!(
+        not(friendly().said(&token("a"), &answer(200, new))),
+        "robot response_new"
+    );
+}
+
+#[test]
+fn compared_as_each_service_does() {
+    let ask = Ask {
+        action: "sign-up".into(),
+        ..token("a")
+    };
+    let yes = r#"{"success":true,"hostname":"example.com","action":"Sign-Up"}"#;
+    assert_eq!(
+        not(turnstile().said(&ask, &answer(200, yes))),
+        "elsewhere action"
+    );
+    let sure = Ask { least: 0.9, ..ask };
+    let yes = r#"{"riskAnalysis":{"score":0.8999999761581421,"reasons":[]},"tokenProperties":{"valid":true,"hostname":"example.com","action":"Sign-Up"}}"#;
+    assert_eq!(
+        passed(recaptcha().said(&sure, &answer(200, yes))).score,
+        Some(0.9)
+    );
+    let failed = yes.replace("\"reasons\"", "\"challenge\":\"FAILED\",\"reasons\"");
+    assert_eq!(
+        not(recaptcha().said(&sure, &answer(200, &failed))),
+        "robot challenge"
+    );
+    let solved = failed.replace("FAILED", "PASSED");
+    assert!(matches!(
+        recaptcha().said(&sure, &answer(200, &solved)),
+        Answer::Passed(_)
+    ));
+
+    let hosts = |host: &str| {
+        turnstile()
+            .ask(&Ask {
+                hosts: vec![host.into()],
+                ..token("a")
+            })
+            .map(|_| ())
+    };
+    for good in [
+        "example.com",
+        "Shop.Example.com",
+        "localhost",
+        "192.0.2.1",
+        "[::1]",
+        "xn--bcher-kva.example",
+        "a_b.example",
+    ] {
+        assert_eq!(hosts(good), Ok(()), "{good}");
+    }
+    for never in [
+        "*.example.com",
+        "shop.example.com:443",
+        "example.com.",
+        ".example.com",
+        "bücher.example",
+        "a b",
+        "::1",
+        "[::1]:80",
+        "[x]",
+        "",
+    ] {
+        assert_eq!(hosts(never), Err(Error::BadField("hosts")), "{never}");
+    }
+}

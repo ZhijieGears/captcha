@@ -232,3 +232,26 @@ fn what_cannot_be() {
     assert_eq!(codes, ["missing", "damaged", "forged", "old", "wrong"]);
     assert_eq!(Error::BadField("tries").to_string(), "bad_field: tries");
 }
+
+#[test]
+fn not_a_moment_longer() {
+    let puzzle = puzzles()
+        .make(
+            "a",
+            &Effort {
+                seconds: 60,
+                ..easy()
+            },
+            now(),
+            &[3; 32],
+        )
+        .unwrap();
+    let sent = solve(&puzzle, 40).unwrap().unwrap();
+    let until = puzzles().check("a", &sent, now()).unwrap().until;
+    assert!(puzzles().check("a", &sent, until).is_ok());
+    // Whoever forgets the number now must not be shown it again.
+    assert_eq!(
+        puzzles().check("a", &sent, until + 1.millisecond()),
+        Err(Unsolved::Old)
+    );
+}

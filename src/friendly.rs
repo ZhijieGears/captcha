@@ -101,6 +101,8 @@ impl Provider for Friendly {
             "response_timeout" => Answer::Failed(Why::Old, said),
             "response_duplicate" => Answer::Failed(Why::Used, said),
             _ if down(answer) => Answer::Unknown(said),
+            // A new reason to refuse what the visitor sent.
+            _ if code.starts_with("response_") => Answer::Failed(Why::Robot, said),
             _ => Answer::Broken(said),
         }
     }

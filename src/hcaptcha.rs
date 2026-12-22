@@ -4,7 +4,8 @@ use serde_json::Value;
 use crate::error::Error;
 use crate::online::{Answer, Ask, Passed, Provider, Why};
 use crate::wire::{
-    Can, FORM, check, find, form, key, passed, plain, post, read, said, text, texts, time, unknown,
+    Can, FORM, bare, check, find, form, key, passed, plain, post, read, said, text, texts, time,
+    unknown,
 };
 
 const CAN: Can = Can {
@@ -84,6 +85,9 @@ impl Provider for HCaptcha {
             }
             Some(Value::Bool(false)) => {}
             _ => return unknown("damaged", ""),
+        }
+        if let Some(other) = bare(answer, &codes) {
+            return other;
         }
         let first = codes.first().map_or("", String::as_str);
         let said = said(first, &codes.join(", "));

@@ -4,7 +4,8 @@ use serde_json::Value;
 use crate::error::Error;
 use crate::online::{Answer, Ask, Passed, Provider, Why};
 use crate::wire::{
-    Can, FORM, check, find, form, key, passed, plain, post, read, said, text, texts, time, unknown,
+    Can, FORM, bare, check, find, form, key, passed, plain, post, read, said, text, texts, time,
+    unknown,
 };
 
 const CAN: Can = Can {
@@ -83,19 +84,28 @@ impl Provider for Turnstile {
         let codes = texts(&value, "error-codes");
         match find(&value, "success") {
             Some(Value::Bool(true)) => {
+                let mut notes = codes;
+                // With such a key everybody passes.
+                let test = "result_with_testing_key";
+                if find(&value, "metadata").and_then(|m| m.get(test)) == Some(&Value::Bool(true)) {
+                    notes.push(test.to_owned());
+                }
                 return passed(
                     ask,
                     Passed {
                         action: text(&value, "action"),
                         host: text(&value, "hostname"),
                         at: time(&value, "challenge_ts"),
-                        notes: codes,
+                        notes,
                         ..Passed::default()
                     },
                 );
             }
             Some(Value::Bool(false)) => {}
             _ => return unknown("damaged", ""),
+        }
+        if let Some(other) = bare(answer, &codes) {
+            return other;
         }
         let first = codes.first().map_or("", String::as_str);
         let said = said(first, &codes.join(", "));

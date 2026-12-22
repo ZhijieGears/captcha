@@ -111,6 +111,7 @@ impl Provider for Aliyun {
             return match code.as_str() {
                 "" => unknown("damaged", ""),
                 "MissingParameter" | "InvalidParameter" => Answer::Failed(Why::Damaged, said),
+                "InternalError" => Answer::Unknown(said),
                 _ if down(answer) || code.starts_with("Throttling") => Answer::Unknown(said),
                 _ => Answer::Broken(said),
             };

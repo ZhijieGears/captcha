@@ -107,7 +107,15 @@ impl Provider for GeeTest {
         if code.is_empty() {
             return unknown("damaged", "");
         }
-        // It refuses the parts of the token: anybody can send such. A wrong key looks the same.
-        Answer::Failed(Why::Damaged, said(&code, &text(&value, "msg")))
+        let said = said(&code, &text(&value, "msg"));
+        let why = match code.as_str() {
+            // The id: it is missing, not one, unknown, deleted, or paused.
+            "-50101" | "-50102" | "-50103" | "-50104" | "-50105" => return Answer::Broken(said),
+            "-50003" | "-50308" => Why::Used,
+            "-50301" | "-50305" => Why::Old,
+            // It refuses the parts of the token: anybody can send such. A wrong key looks the same.
+            _ => Why::Damaged,
+        };
+        Answer::Failed(why, said)
     }
 }

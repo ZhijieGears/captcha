@@ -52,18 +52,27 @@ assert_eq!(puzzles.check("log-in", &sent, now), Err(Unsolved::Forged)); // it wa
 **In the page**: `npm install altcha` (3.9.1 was tried), then
 
 ```html
-<script type="module">import "altcha";</script>
+<script type="module">import "altcha/i18n";</script>
 <form method="post">
   ...
   <altcha-widget challenge="/challenge" auto="onfocus"></altcha-widget>
 </form>
 ```
 
-It puts a hidden field `altcha` into the form. `auto="onfocus"` begins when somebody clicks into the form, so that it is done before they are; `display="invisible"` shows nothing. It needs HTTPS (or `localhost`) and JavaScript, speaks 50 languages, and fetches a new puzzle when the old one is out of date. After a form was refused, call `reset()` on it: each solution is good for one form.
+It puts a hidden field `altcha` into the form, and needs JavaScript and HTTPS (or `localhost`).
 
-**Without step 3 one solution opens the door until it is out of date, as often as somebody likes.** Delete numbers after `until`. Limit how often one address may ask for a puzzle: making one takes as long as one try of the browser.
+| | |
+|---|---|
+| When it begins | `auto="onfocus"`: when somebody clicks into the form, so that it is done before they are. `auto="onsubmit"`: when they press Send; then it sends the form by itself. `display="invisible"` shows nothing, and does nothing without `auto`: take it with `onsubmit` |
+| Languages | `altcha/i18n` speaks the `lang` of the page, some 50 of them; `import "altcha"` speaks English only |
+| After a refusal | `widget.reset()`, then `widget.verify()`: each solution is good for one form |
+| A form left open | when the puzzle is out of date the widget only says so, and the field is empty. On its event `expired` call `reset()` and `verify()`, or give `seconds` more than anybody needs |
+| Hard puzzles | the widget gives up after 90 seconds. Stay far below that on the slowest telephone, or raise its `timeout` |
+| Content-Security-Policy | it needs `worker-src blob:` and `style-src 'unsafe-inline'`; without them take `altcha/external` with its own CSS and worker files |
 
-`purpose` is not in the JSON; at the check it must be the same letter by letter, else `Forged`. With the address of the visitor in it (`"sign-up 192.0.2.1"`) a solution cannot be worked out elsewhere and handed on; but a telephone changes its address between Wi-Fi and mobile.
+**Without step 3 one solution opens the door until it is out of date, as often as somebody likes.** Delete numbers an hour after `until`, so that clocks which differ and forms sent at the same moment do no harm. Limit how often one address may ask for a puzzle: making one takes as long as one try of the browser.
+
+`purpose` (1000 bytes at most) is not in the JSON; at the check it must be the same letter by letter, else `Forged`. With the address of the visitor in it (`"sign-up 192.0.2.1"`) a solution cannot be worked out elsewhere and handed on; but a telephone changes its address between Wi-Fi and mobile.
 
 `Effort { kind, tries, seconds }`; `seconds` (60 to 86,400) is the time from making to checking.
 
@@ -74,7 +83,7 @@ It puts a hidden field `altcha` into the form. `auto="onfocus"` begins when some
 
 Measured with Chromium on a laptop; a cheap telephone takes some times as long. `tries` is the average, 1 to 10,000,000; the number to be found is anywhere from 1 to twice that. Twice the `tries` are twice the time for the browser and nothing more for you: give more to an address that asks often. Graphics cards are very good at `Rounds` and not at `Memory` (feature `memory`), for which the page needs one more file: `$altcha.algorithms.set("ARGON2ID", () => new Worker("/altcha/workers/argon2id.js", { type: "module" }))`, from `dist/workers` of the package. A check takes 25 microseconds, whatever the puzzle was.
 
-`Unsolved`: `Missing` (the field is empty), `Damaged` (not from the widget), `Forged` (not made with this secret and purpose, or changed), `Old`, `Wrong`; `code()` gives them in small letters. To change the secret: make with the new one, and check with the old one, too, what the new one calls `Forged`, for as long as `seconds`. `solve(&json, most)` is for tests and for your own programs that send a form; `None` if `most` tries were not enough. It works on one core.
+`Unsolved`: `Missing` (the field is empty), `Damaged` (not from the widget), `Forged` (not made with this secret and purpose, or changed), `Old`, `Wrong`; `code()` gives them in small letters. `made` is cut to whole seconds, and clocks differ: let "too quick" begin at some seconds. A secret has 32 to 1024 bytes. To change it: make with the new one, and check with the old one, too, what the new one calls `Forged`, for as long as `seconds`. `solve(&json, most)` is for tests and for your own programs that send a form; `None` if `most` tries were not enough. It works on one core.
 
 ## Services
 
@@ -88,13 +97,14 @@ let turnstile = Turnstile::new(&TurnstileKeys { secret: "1x000000000000000000000
 let ask = Ask {
     token: "from the field cf-turnstile-response".replace(' ', "-"),
     ip: "192.0.2.1".into(),            // of the visitor
-    action: "sign-up".into(),          // must be what the page said
-    hosts: vec!["www.example.com".into()], // the token must come from there
+    action: "sign-up".into(),          // must be what the page said, `data-action`
+    hosts: vec!["www.example.com".into()], // the token must come from there; without a port
     ..Ask::default()
 };
 let request = match turnstile.ask(&ask) { // http::Request<Vec<u8>>: send it, wait 5 seconds at most
     Ok(request) => request,
-    Err(Error::BadField("token")) => todo!("nothing was sent, or no token: do not let them in"),
+    // Nothing was sent, or it is no token: this comes from the visitor. Do not let them in.
+    Err(Error::BadField("token" | "ip" | "agent")) => return Ok(()),
     Err(error) => return Err(error),
 };
 assert_eq!(request.uri(), "https://challenges.cloudflare.com/turnstile/v0/siteverify");
@@ -111,7 +121,14 @@ match turnstile.said(&ask, &answer) {
 # Ok::<(), captcha::Error>(())
 ```
 
-**`Broken`, `Unknown`, and no answer at all** say nothing about the visitor. Decide beforehand whether people get in meanwhile: yes for a comment, no where a robot costs you money. What a visitor can bring about with a bad token is always `Failed`, never one of these two. The other way round, a wrong key of yours looks like `Failed(Elsewhere)` with Tencent and `Failed(Damaged)` with GeeTest: if nobody passes, look at your keys.
+**`Broken`, `Unknown`, and no answer at all** say nothing about the visitor. Decide beforehand whether people get in meanwhile: yes for a comment, no where a robot costs you money. What a visitor can bring about with a bad token is always `Failed`, never one of these two. The other way round, some faults of yours look like those of visitors, as the services do not tell them apart. **Raise an alarm when nobody passes any more**, and look at:
+
+| | |
+|---|---|
+| `Failed(Elsewhere)` for all | reCAPTCHA: `site`, or its list of domains. Alibaba: `scene`. Tencent: `app`, `app_secret`. All: your own `action`, `hosts` |
+| `Failed(Damaged)` for all | GeeTest: `key` |
+| `Failed(Robot)` for all | Tencent, code 21: the page makes up such tickets, `trerror_…`, when it cannot reach Tencent, but also when you have not paid or `app` is wrong in the page |
+| `Unknown` for days | reCAPTCHA, `RESOURCE_EXHAUSTED`: the free questions of this month are used up |
 
 `Provider` has `name()`, `ask(&ask)` and `said(&ask, &answer)`; `Box<dyn Provider>` works. A token is good for one question: with a second one the answer is `Used`.
 
@@ -125,16 +142,19 @@ match turnstile.said(&ask, &answer) {
 | `Aliyun` | `AliyunKeys { id, secret, scene, singapore }` | `captchaVerifyParam`, unchanged | needs `now`, `random` | 90 s |
 | `Tencent` | `TencentKeys { id, secret, app, app_secret }` | `JSON.stringify(res)` with `ticket` and `randstr` | needs `ip`, `now` | 5 min |
 
-What a service cannot check is `NotOffered` when you ask for it, never left out silently. `site` is the key the page uses: a token made with another one does not pass. `Ask`:
+What a service cannot check is `NotOffered` when you ask for it, never left out silently. `site` is the key the page uses: a token made with another one does not pass. The keys are texts, `china`, `europe` and `singapore` are `bool`, `app` is a `u64`.
 
+`Ask { token, ip, action, agent, random: String, hosts: Vec<String>, least: f64, now: Timestamp }`: what is empty or 0 is not asked for. `BadField` with `token`, `ip` or `agent` (4000 letters at most) comes from the visitor, all others from you.
+
+- `hosts`: names as `www.example.com`; `*`, a port and a dot at the end are `BadField("hosts")`. `action`: with reCAPTCHA capitals do not matter.
 - `least`: the least score, 0 to 1, where 1 is surely a person (that of hCaptcha is turned round for this). reCAPTCHA without `least` lets in everybody whose token is real, robots with a score of 0.1, too: **set it**, 0.5 to begin with. If you set it and the service gives no score, it is `Broken` with the code `no_score`.
 - `agent`: the `user-agent` of the visitor. `now`: the time. `random`: 16 to 64 letters and digits, new for each request; with Turnstile a UUID, or empty: with the same UUID you may ask about a token once more.
 
-`Passed { score, action, host, at, notes }`: what the service does not say is empty. `Why`: `Robot`, `Old`, `Used`, `Damaged`, `Elsewhere`. Turnstile has one code for `Old` and `Used`: it is `Used` here. `Said { code, text }` are the words of the service, for your log; `damaged`, `too_large`, `action`, `host`, `score` and `no_score` are ours.
+`Passed { score, action, host, at, notes }`: what the service does not say is empty. `Why`: `Robot`, `Old`, `Used`, `Damaged`, `Elsewhere`. Turnstile has one code for `Old` and `Used`: it is `Used` here. `Said { code, text }` are the words of the service, for your log; `damaged`, `too_large`, `action`, `host`, `score`, `challenge`, `no_score` and the status of an answer without a code, as `503`, are ours. A refusal with a code that was not known when this was written is `Failed(Robot)`, with GeeTest `Failed(Damaged)`.
 
-Alibaba Cloud lets everybody pass without a look when there are more questions in a second than were paid for (`T002`): that is `Unknown` here, not `Passed`. Tencent gives code 21 also for tickets which the page makes up by itself when it cannot reach them (`trerror_…`); as anybody can make those up, it is `Robot`.
+Alibaba Cloud lets everybody pass without a look when there are more questions in a second than were paid for (`T002`): that is `Unknown` here, not `Passed`.
 
-**Never tried with a real account**: the requests and answers were built by the published documents (reCAPTCHA by its `.proto`, Alibaba and Tencent by the source of their own libraries). The signature of Tencent is checked against its published example. Cloudflare and hCaptcha publish keys for tests that always pass or always fail: begin with those.
+**Never tried with a real account**: the requests and answers were built by the published documents (reCAPTCHA by its `.proto`, Alibaba and Tencent by the source of their own libraries). The signature of Tencent is checked against its published example. Only the public test keys of Cloudflare and hCaptcha were asked for real. Begin with those, and leave `action` and `hosts` empty: their answers have no action and a made-up host. A key for tests left in lets everybody in: look at `notes` for `result_with_testing_key` (Turnstile) and `T005` (the test mode of Alibaba).
 
 Not here: the older reCAPTCHA with `siteverify` (Google wants new programs to use what is here), puzzles with pictures or sounds, GeeTest 3, the paid server of ALTCHA.
 
@@ -148,6 +168,6 @@ From making a puzzle or a request; what somebody sent is `Unsolved` or `Answer`.
 | `BadField(which)` | `bad_field` | something else cannot be so; `BadField("token")` comes from the visitor |
 | `NotOffered(what)` | `not_offered` | this service cannot check that |
 
-`Error` and `Unsolved` are `Copy` and `std::error::Error`. What holds a secret does not show it with `{:?}`; `TurnstileKeys` and the like cannot be printed at all. Everything else is `Clone`, `Debug` and `PartialEq`; `Ask`, `Passed`, `Said`, `Effort` and the keys have a `Default`.
+`Error` and `Unsolved` are `Copy` and `std::error::Error`. `Puzzles` and the services do not show their secrets with `{:?}`, and `TurnstileKeys` and the like cannot be printed at all. **Do not log the requests**: Turnstile, hCaptcha and Tencent want the secret in the body. Everything else is `Clone`, `Debug` and `PartialEq`; `Ask`, `Passed`, `Said`, `Effort` and the keys have a `Default`.
 
 Apache-2.0.

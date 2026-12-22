@@ -26,7 +26,7 @@ pub struct Ask {
     pub ip: String,
     /// What the page said the visitor wants to do, such as `sign-up`: a token for something else does not pass. Turnstile and reCAPTCHA only. Empty is not checked.
     pub action: String,
-    /// On which of your hosts the token may have been made, such as `www.example.com`. Turnstile, reCAPTCHA and Friendly Captcha only. Empty is not checked.
+    /// On which of your hosts the token may have been made, such as `www.example.com`: without a port. Turnstile, reCAPTCHA and Friendly Captcha only. Empty is not checked.
     pub hosts: Vec<String>,
     /// The least [`Passed::score`] with which somebody passes, 0 to 1; 0 is not checked. reCAPTCHA (0.5 is usual) and hCaptcha Enterprise only.
     pub least: f64,
@@ -100,7 +100,7 @@ impl Why {
 /// What the service said in its own words: for you, not for visitors.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Said {
-    /// Its code. `damaged`, `too_large`, `action`, `host`, `score` and `no_score` are ours.
+    /// Its code. `damaged`, `too_large`, `action`, `host`, `score`, `challenge` and `no_score` are ours, and the status of an answer without a code, such as `503`.
     pub code: String,
     /// Its text.
     pub text: String,
