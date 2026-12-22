@@ -1,0 +1,58 @@
+[package]
+name = "captcha"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+license = "Apache-2.0"
+description = "Keeps robots from forms: sums the browser has to work out, or a service that tells people from robots"
+repository = "https://github.com/ZhijieGears/captcha"
+publish = false
+
+[features]
+# Sums for the browser, without any service.
+puzzle = ["dep:aws-lc-rs", "dep:base64", "dep:jiff", "dep:serde_json"]
+# Sums that need much memory, too: graphics cards are no faster at them.
+memory = ["puzzle", "dep:argon2"]
+# Cloudflare Turnstile.
+turnstile = ["online"]
+# hCaptcha.
+hcaptcha = ["online"]
+# reCAPTCHA by Google Cloud.
+recaptcha = ["online"]
+# Friendly Captcha.
+friendly = ["online"]
+# GeeTest.
+geetest = ["online", "dep:aws-lc-rs"]
+# Alibaba Cloud Captcha.
+aliyun = ["online", "dep:aws-lc-rs"]
+# Tencent Cloud Captcha.
+tencent = ["online", "dep:aws-lc-rs"]
+# What the services share.
+online = ["dep:http", "dep:jiff", "dep:serde_json"]
+
+[dependencies]
+argon2 = { version = "0.6", default-features = false, features = ["alloc"], optional = true }
+aws-lc-rs = { version = "1.20", optional = true }
+base64 = { version = "0.23", optional = true }
+http = { version = "1.6", optional = true }
+jiff = { version = "1.1.1", default-features = false, features = ["std"], optional = true }
+serde_json = { version = "1.0.157", optional = true }
+
+[[test]]
+name = "all"
+path = "tests/all/main.rs"
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+expect_used = "warn"
+panic = "warn"
+unwrap_used = "warn"
+indexing_slicing = "warn"
+allow_attributes_without_reason = "warn"
+
+[profile.release]
+debug = "line-tables-only"
