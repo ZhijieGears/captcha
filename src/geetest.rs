@@ -82,10 +82,12 @@ impl Provider for GeeTest {
             Err(other) => return other,
         };
         let reason = text(&value, "reason");
+        let fine = text(&value, "status") == "success";
         match text(&value, "result").as_str() {
-            "success" => {
+            "success" if fine => {
                 let notes = Some(reason).filter(|r| !r.is_empty());
                 return passed(
+                    answer,
                     ask,
                     Passed {
                         notes: notes.into_iter().collect(),
@@ -96,6 +98,8 @@ impl Provider for GeeTest {
             "fail" => {
                 let why = if reason.contains("expire") {
                     Why::Old
+                } else if reason.contains("used") {
+                    Why::Used
                 } else {
                     Why::Robot
                 };

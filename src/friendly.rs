@@ -79,6 +79,7 @@ impl Provider for Friendly {
                 let host = origin.split_once("://").map_or(origin.as_str(), |o| o.1);
                 let end = host.rfind(':').filter(|at| !host[*at..].contains(']'));
                 return passed(
+                    answer,
                     ask,
                     Passed {
                         host: host

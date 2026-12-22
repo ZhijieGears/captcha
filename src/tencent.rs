@@ -115,7 +115,7 @@ impl Provider for Tencent {
         let said = said(&code, &text(&value, "Response/CaptchaMsg"));
         let why = match code.as_str() {
             "1" if text(&value, "Response/EvilLevel") == "100" => Why::Robot,
-            "1" => return passed(ask, Passed::default()),
+            "1" => return passed(answer, ask, Passed::default()),
             "7" | "15" => Why::Damaged,
             "8" => Why::Old,
             "9" => Why::Used,

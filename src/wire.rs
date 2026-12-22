@@ -176,8 +176,11 @@ pub(crate) fn said(code: &str, text: &str) -> Said {
     }
 }
 
-/// What it passed is for what we asked about.
-pub(crate) fn passed(ask: &Ask, passed: Passed) -> Answer {
+/// It says yes: that counts only if all went well, and if it is for what we asked about.
+pub(crate) fn passed(answer: &Response<Vec<u8>>, ask: &Ask, passed: Passed) -> Answer {
+    if answer.status() != StatusCode::OK {
+        return unknown(answer.status().as_str(), "");
+    }
     let elsewhere = |code, what: &str| Answer::Failed(Why::Elsewhere, said(code, what));
     if !ask.action.is_empty() && ask.action != passed.action {
         return elsewhere("action", &passed.action);

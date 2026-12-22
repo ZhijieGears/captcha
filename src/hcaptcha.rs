@@ -73,6 +73,7 @@ impl Provider for HCaptcha {
                 // Theirs is 1 for a robot.
                 let score = find(&value, "score").and_then(Value::as_f64);
                 return passed(
+                    answer,
                     ask,
                     Passed {
                         score: score.map(|s| (1.0 - s).clamp(0.0, 1.0)),
@@ -89,7 +90,10 @@ impl Provider for HCaptcha {
         if let Some(other) = bare(answer, &codes) {
             return other;
         }
-        let first = codes.first().map_or("", String::as_str);
+        // Our own fault counts first, wherever it stands.
+        let ours = |code: &&String| code.ends_with("-input-secret");
+        let first = codes.iter().find(ours).or(codes.first());
+        let first = first.map_or("", String::as_str);
         let said = said(first, &codes.join(", "));
         match first {
             "invalid-input-response" | "missing-input-response" | "bad-request"
@@ -97,6 +101,7 @@ impl Provider for HCaptcha {
             | "not-using-dummy-passcode" => {
                 Answer::Failed(Why::Damaged, said)
             }
+            "rate-limited" => Answer::Unknown(said),
             "expired-input-response" => Answer::Failed(Why::Old, said),
             "already-seen-response" => Answer::Failed(Why::Used, said),
             "missing-input-secret"

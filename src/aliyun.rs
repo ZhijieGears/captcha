@@ -120,10 +120,12 @@ impl Provider for Aliyun {
         let said = said(&code, &text(&value, "Message"));
         if result {
             // Above what was paid for it lets everybody in without a look.
-            if code == "T002" {
+            // And a yes with the code of a no is neither.
+            if code == "T002" || !code.starts_with('T') {
                 return Answer::Unknown(said);
             }
             return passed(
+                answer,
                 ask,
                 Passed {
                     notes: vec![code],

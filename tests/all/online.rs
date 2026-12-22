@@ -829,3 +829,76 @@ fn compared_as_each_service_does() {
         assert_eq!(hosts(never), Err(Error::BadField("hosts")), "{never}");
     }
 }
+
+/// Whoever is let in is so by an answer that is good in every part.
+#[test]
+fn half_a_yes_is_none() {
+    let yes = [
+        (
+            turnstile().said(&token("a"), &answer(500, r#"{"success":true}"#)),
+            "unknown 500",
+        ),
+        (
+            hcaptcha().said(&token("a"), &answer(503, r#"{"success":true}"#)),
+            "unknown 503",
+        ),
+        (
+            friendly().said(&token("a"), &answer(401, r#"{"success":true,"data":{}}"#)),
+            "unknown 401",
+        ),
+        (
+            geetest().said(
+                &token("a"),
+                &answer(502, r#"{"status":"success","result":"success"}"#),
+            ),
+            "unknown 502",
+        ),
+        (
+            geetest().said(
+                &token("a"),
+                &answer(200, r#"{"status":"error","result":"success"}"#),
+            ),
+            "unknown damaged",
+        ),
+        (
+            aliyun().said(
+                &token("a"),
+                &answer(
+                    200,
+                    r#"{"Code":"Success","Result":{"VerifyResult":true,"VerifyCode":"F001"}}"#,
+                ),
+            ),
+            "unknown F001",
+        ),
+        (
+            tencent().said(
+                &token("a"),
+                &answer(500, r#"{"Response":{"CaptchaCode":1,"EvilLevel":0}}"#),
+            ),
+            "unknown 500",
+        ),
+    ];
+    for (said, wanted) in yes {
+        assert_eq!(not(said), wanted);
+    }
+    let no = |one: &dyn Provider, body: &str| not(one.said(&token("a"), &answer(200, body)));
+    assert_eq!(
+        no(
+            &geetest(),
+            r#"{"status":"success","result":"fail","reason":"pass_token used"}"#
+        ),
+        "used fail"
+    );
+    assert_eq!(
+        no(
+            &hcaptcha(),
+            r#"{"success":false,"error-codes":["rate-limited"]}"#
+        ),
+        "unknown rate-limited"
+    );
+    // Our own fault counts, wherever it stands.
+    let both =
+        r#"{"success":false,"error-codes":["invalid-input-response","invalid-input-secret"]}"#;
+    assert_eq!(no(&turnstile(), both), "broken invalid-input-secret");
+    assert_eq!(no(&hcaptcha(), both), "broken invalid-input-secret");
+}

@@ -99,6 +99,7 @@ impl Provider for Recaptcha {
                 Answer::Failed(Why::Robot, said("challenge", "FAILED"))
             }
             Some(Value::Bool(true)) => passed(
+                answer,
                 ask,
                 Passed {
                     // What is 0 may be left out.

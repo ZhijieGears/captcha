@@ -91,6 +91,7 @@ impl Provider for Turnstile {
                     notes.push(test.to_owned());
                 }
                 return passed(
+                    answer,
                     ask,
                     Passed {
                         action: text(&value, "action"),
@@ -107,7 +108,10 @@ impl Provider for Turnstile {
         if let Some(other) = bare(answer, &codes) {
             return other;
         }
-        let first = codes.first().map_or("", String::as_str);
+        // Our own fault counts first, wherever it stands.
+        let ours = |code: &&String| code.ends_with("-input-secret");
+        let first = codes.iter().find(ours).or(codes.first());
+        let first = first.map_or("", String::as_str);
         let said = said(first, &codes.join(", "));
         match first {
             "invalid-input-response" | "missing-input-response" | "bad-request" => {
