@@ -676,6 +676,12 @@ fn the_same_for_all() {
         format!("{:?}", aliyun()),
     ];
     assert_eq!(shown, ["Turnstile", "Tencent(190000000)", "Aliyun(scene1)"]);
+    let ask = Ask {
+        action: "sign-up".into(),
+        ..token("from-the-page")
+    };
+    let ask = format!("{ask:?}");
+    assert!(ask.contains("sign-up") && !ask.contains("from-the-page"));
     for (key, name) in [("", "secret"), ("a b", "secret"), ("a\n", "secret")] {
         assert_eq!(
             Turnstile::new(&TurnstileKeys {

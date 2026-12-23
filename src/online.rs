@@ -18,7 +18,9 @@ pub trait Provider {
 }
 
 /// What you want to know.
-#[derive(Clone, Debug, Default, PartialEq)]
+///
+/// `Debug` leaves out the token: until it is checked, whoever has it passes with it.
+#[derive(Clone, Default, PartialEq)]
 pub struct Ask {
     /// What the page got from the service and sent to you. GeeTest and Tencent give the page an object: send it as JSON.
     pub token: String,
@@ -36,6 +38,20 @@ pub struct Ask {
     pub now: Timestamp,
     /// 16 to 64 letters and digits nobody can guess, new for each request. Alibaba Cloud needs it. For Turnstile it may be a UUID: with the same you may ask about the same token again.
     pub random: String,
+}
+
+impl std::fmt::Debug for Ask {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Ask")
+            .field("ip", &self.ip)
+            .field("action", &self.action)
+            .field("hosts", &self.hosts)
+            .field("least", &self.least)
+            .field("agent", &self.agent)
+            .field("now", &self.now)
+            .field("random", &self.random)
+            .finish_non_exhaustive()
+    }
 }
 
 /// What the service says.

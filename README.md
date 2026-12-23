@@ -11,7 +11,7 @@ Nothing is sent, stored or drawn here: no network, file, clock, thread or random
 
 ```toml
 [dependencies]
-captcha = { git = "https://github.com/ZhijieGears/captcha", tag = "v0.1.0", features = ["puzzle"] }
+captcha = { git = "https://github.com/ZhijieGears/captcha", tag = "v0.1.1", features = ["puzzle"] }
 jiff = "1.1" # times
 http = "1.6" # only with a service
 ```
@@ -168,6 +168,6 @@ From making a puzzle or a request; what somebody sent is `Unsolved` or `Answer`.
 | `BadField(which)` | `bad_field` | something else cannot be so; `BadField("token")` comes from the visitor |
 | `NotOffered(what)` | `not_offered` | this service cannot check that |
 
-`Error` and `Unsolved` are `Copy` and `std::error::Error`. `Puzzles` and the services do not show their secrets with `{:?}`, and `TurnstileKeys` and the like cannot be printed at all. **Do not log the requests**: Turnstile, hCaptcha and Tencent want the secret in the body. Everything else is `Clone`, `Debug` and `PartialEq`; `Ask`, `Passed`, `Said`, `Effort` and the keys have a `Default`.
+`Error` and `Unsolved` are `Copy` and `std::error::Error`. `Puzzles` and the services do not show their secrets with `{:?}`, and `TurnstileKeys` and the like cannot be printed at all. **Do not log the requests**: Turnstile, hCaptcha and Tencent want the secret in the body. Everything else is `Clone`, `Debug` and `PartialEq`; `Ask` leaves out its `token` with `{:?}`; `Ask`, `Passed`, `Said`, `Effort` and the keys have a `Default`.
 
 Apache-2.0.
